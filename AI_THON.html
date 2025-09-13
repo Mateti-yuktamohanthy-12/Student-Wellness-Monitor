@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Wellness Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: linear-gradient(135deg, #3b82f6, #9333ea);
+      margin: 0;
+      padding: 0;
+      color: #333;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 40px auto;
+      background: white;
+      padding: 25px 30px;
+      border-radius: 16px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+      animation: fadeIn 0.8s ease-in-out;
+    }
+
+    h1 {
+      text-align: center;
+      background: linear-gradient(90deg, #2563EB, #9333EA);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-size: 2rem;
+      margin-bottom: 20px;
+    }
+
+    label {
+      font-weight: bold;
+      display: block;
+      margin-top: 18px;
+      color: #444;
+    }
+
+    input[type=range] {
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      padding: 10px;
+      margin-top: 8px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      transition: border-color 0.3s;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: #2563EB;
+    }
+
+    button {
+      margin-top: 15px;
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    button.save {
+      background: linear-gradient(90deg, #2563EB, #1E40AF);
+      color: white;
+    }
+    button.save:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+    }
+    button.clear {
+      background: #f3f4f6;
+      color: #444;
+      margin-left: 10px;
+    }
+    button.clear:hover {
+      background: #e5e7eb;
+    }
+
+    .tip {
+      background: #eff6ff;
+      padding: 12px;
+      border-radius: 10px;
+      margin-top: 20px;
+      border-left: 5px solid #2563EB;
+      font-style: italic;
+    }
+
+    .history {
+      margin-top: 30px;
+    }
+    .history h2 {
+      color: #2563EB;
+      border-bottom: 2px solid #e5e7eb;
+      padding-bottom: 6px;
+      margin-bottom: 18px;
+    }
+
+    .entry {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      padding: 12px 15px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      transition: transform 0.2s, background 0.3s;
+    }
+    .entry:hover {
+      transform: translateY(-2px);
+      background: #f3f4f6;
+    }
+
+    .score {
+      font-weight: bold;
+      color: #2563EB;
+    }
+
+    canvas {
+      margin-top: 25px;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(15px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>✨ Student Wellness Monitor ✨</h1>
+
+    <label for="mood">Mood (1–10):</label>
+    <input type="range" id="mood" min="1" max="10" value="5" oninput="document.getElementById('moodValue').innerText=this.value">
+    <div>Selected: <span id="moodValue">5</span></div>
+
+    <label for="note">Journal / Notes:</label>
+    <textarea id="note" rows="4" placeholder="How was your day?"></textarea>
+
+    <button class="save" onclick="saveEntry()">💾 Save Check-in</button>
+    <button class="clear" onclick="clearEntries()">🗑️ Clear All</button>
+
+    <div class="tip" id="recommendation">💡 Your tip will appear here after saving a check-in.</div>
+
+    <div class="history">
+      <h2>📜 Check-in History</h2>
+      <canvas id="moodChart" height="120"></canvas>
+      <div id="entries"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "student-wellness-simple";
+    const positiveWords = ["happy","good","great","relaxed","excited","calm","joy","thankful","motivated","energetic"];
+    const negativeWords = ["sad","bad","angry","stressed","anxious","tired","depressed","lonely","overwhelmed","frustrated"];
+    let chartInstance = null;
+
+    function analyzeSentiment(text){
+      let score = 0, t=text.toLowerCase();
+      positiveWords.forEach(w=>{ if(t.includes(w)) score++ });
+      negativeWords.forEach(w=>{ if(t.includes(w)) score-- });
+      return score;
+    }
+
+    function getRecommendation(score){
+      if(score > 0) return "🌟 Keep the positivity going! Share a happy moment with a friend.";
+      if(score < 0) return "🧘 Take a short break. Try deep breathing or talk to someone you trust.";
+      return "💖 Do a quick stretch or write down one thing you’re grateful for.";
+    }
+
+    // ✅ Mood Emoji Helper
+    function getMoodEmoji(mood){
+      if(mood >= 8) return "😄";
+      if(mood >= 5) return "🙂";
+      if(mood >= 3) return "😐";
+      return "😔";
+    }
+
+    // ✅ Mood Color Helper
+    function getMoodColor(mood){
+      if(mood >= 8) return "#22c55e"; // green
+      if(mood >= 5) return "#3b82f6"; // blue
+      if(mood >= 3) return "#f59e0b"; // orange
+      return "#ef4444"; // red
+    }
+
+    function saveEntry(){
+      const mood = parseInt(document.getElementById("mood").value);
+      const note = document.getElementById("note").value.trim();
+      const sentiment = analyzeSentiment(note);
+      const entry = {
+        date: new Date().toLocaleString(),
+        mood: mood,
+        note: note || "(no note)",
+        sentiment: sentiment
+      };
+      let entries = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      entries.unshift(entry);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      document.getElementById("note").value="";
+      renderEntries();
+      document.getElementById("recommendation").innerText = getRecommendation(sentiment);
+    }
+
+    function renderEntries(){
+      let entries = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      const container = document.getElementById("entries");
+      container.innerHTML="";
+      entries.forEach(e=>{
+        let div=document.createElement("div");
+        div.className="entry";
+        div.innerHTML=`<div><strong>📅 Date:</strong> ${e.date}</div>
+                       <div><strong>😊 Mood:</strong> ${e.mood} ${getMoodEmoji(e.mood)}</div>
+                       <div><strong>📝 Note:</strong> ${e.note}</div>
+                       <div><strong>💡 Sentiment:</strong> <span class='score'>${e.sentiment>0?"Positive":e.sentiment<0?"Negative":"Neutral"}</span></div>`;
+        container.appendChild(div);
+      });
+      renderChart(entries);
+    }
+
+    function renderChart(entries){
+      const ctx=document.getElementById("moodChart").getContext("2d");
+      const labels = entries.map(e=>e.date).reverse();
+      const data = entries.map(e=>e.mood).reverse();
+      const colors = entries.map(e=>getMoodColor(e.mood)).reverse();
+
+      if(chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx,{
+        type:'line',
+        data:{
+          labels: labels,
+          datasets:[{
+            label:"Mood Trend",
+            data: data,
+            borderColor:"#2563EB",
+            backgroundColor:"rgba(37, 99, 235, 0.15)",
+            fill:true,
+            tension:0.3,
+            pointRadius:6,
+            pointBackgroundColor: colors,
+            pointBorderColor:"#fff",
+            pointBorderWidth:2
+          }]
+        },
+        options:{
+          responsive:true,
+          plugins:{
+            tooltip:{
+              callbacks:{
+                label:function(context){
+                  const moodVal=context.raw;
+                  return `Mood: ${moodVal} ${getMoodEmoji(moodVal)}`;
+                }
+              }
+            }
+          },
+          scales:{
+            y:{ min:1, max:10, title:{ display:true, text:"Mood Level" } },
+            x:{ ticks:{ autoSkip:true, maxTicksLimit:6 } }
+          }
+        }
+      });
+    }
+
+    function clearEntries(){
+      if(confirm("Clear all entries?")){
+        localStorage.removeItem(STORAGE_KEY);
+        renderEntries();
+      }
+    }
+
+    renderEntries();
+  </script>
+</body>
+</html>
+
